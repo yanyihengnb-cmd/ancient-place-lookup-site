@@ -860,6 +860,28 @@ function wgs2gcj(lng, lat) {
    const matches=names.filter(n=>n.includes(name)||name.includes(n)||(py.length>=3&&(index[n]===py||index[n].startsWith(py)))).slice(0,12);
    card.append(el('h2',matches.length?'请选择地名':'未收录该地名'));
    if(!matches.length)card.append(el('p','请尝试其他写法或输入拼音。','msg'));
+   if(!matches.length){
+    const ai=el('button','使用 DeepSeek 辅助查询','chip');
+    card.append(el('p','AI 推断仅供参考，可能有误。点击后将地名发送至 DeepSeek。','msg'),ai);
+    ai.onclick=async()=>{
+     ai.disabled=true;ai.textContent='正在查询…';
+     try{
+      const resp=await fetch('https://ancient-place-deepseek.yanyihengnb.workers.dev/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+      const data=await resp.json();
+      if(!resp.ok)throw Error(data.message||'查询失败');
+      if(!data.records?.length)throw Error('DeepSeek 未找到可用结果');
+      card.replaceChildren(el('h2',name+' · AI 推断，待核实'));
+      const points=[];
+      for(const r of data.records){
+       const row=el('div',null,'entry');
+       row.append(el('strong',r.dynasty),el('p','今地：'+[r.modern?.province,r.modern?.city,r.modern?.county].filter(Boolean).join(' ')),el('p',r.note||''));
+       card.append(row);
+       if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))points.push([r.lat,r.lng]);
+      }
+      drawPoints(points,name);
+     }catch(e){card.append(el('p',e.message,'msg'));ai.disabled=false;ai.textContent='重试 DeepSeek 查询';}
+    };
+   }
    for(const n of matches){const b=el('button',n,'chip');b.onclick=()=>search(n);card.append(b);}
    return;
   }
@@ -874,6 +896,9 @@ function wgs2gcj(lng, lat) {
    card.append(row);
    if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))points.push([r.lat,r.lng]);
   }
+  drawPoints(points,name);
+ }
+ function drawPoints(points,name){
   if(!points.length)return;
   panel.hidden=false;msg.hidden=true;
   try{
